@@ -15,7 +15,11 @@ const cors = {
 };
 
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
-const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-flash-latest";
+// Si un modelo está saturado (429/503) o tarda demasiado, se prueba el siguiente.
+const GEMINI_MODELS = (Deno.env.get("GEMINI_MODELS") ??
+  "gemini-2.5-flash,gemini-flash-lite-latest,gemini-3.5-flash-lite,gemini-flash-latest")
+  .split(",").map((m) => m.trim()).filter(Boolean);
+const ATTEMPT_TIMEOUT_MS = 12000;
 const MAX_MESSAGES_PER_SCAN = 30;
 const CHAT_WINDOW_MS = 3 * 60 * 60 * 1000; // se puede chatear hasta 3 h después del escaneo
 
@@ -90,33 +94,47 @@ REGLAS:
 
 async function gemini(turns: Turn[], opts: { system?: string; json?: boolean } = {}) {
   if (!GEMINI_API_KEY) throw new Error("missing_gemini_key");
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY },
-      body: JSON.stringify({
-        ...(opts.system ? { systemInstruction: { parts: [{ text: opts.system }] } } : {}),
-        contents: turns.map((t) => ({
-          role: t.role === "assistant" ? "model" : "user",
-          parts: [{ text: t.content }],
-        })),
-        generationConfig: {
-          temperature: 0.3,
-          maxOutputTokens: 2048,
-          ...(opts.json ? { responseMimeType: "application/json" } : {}),
-        },
-      }),
+  const body = JSON.stringify({
+    ...(opts.system ? { systemInstruction: { parts: [{ text: opts.system }] } } : {}),
+    contents: turns.map((t) => ({
+      role: t.role === "assistant" ? "model" : "user",
+      parts: [{ text: t.content }],
+    })),
+    generationConfig: {
+      temperature: 0.3,
+      maxOutputTokens: 2048,
+      ...(opts.json ? { responseMimeType: "application/json" } : {}),
     },
-  );
-  if (!res.ok) throw new Error(`gemini_${res.status}: ${(await res.text()).slice(0, 300)}`);
-  const data = await res.json();
-  const text = (data?.candidates?.[0]?.content?.parts ?? [])
-    .map((p: { text?: string }) => p.text ?? "")
-    .join("")
-    .trim();
-  if (!text) throw new Error("gemini_empty");
-  return text;
+  });
+
+  const errors: string[] = [];
+  for (const model of GEMINI_MODELS) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY },
+          body,
+          signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
+        },
+      );
+      if (!res.ok) {
+        errors.push(`${model}:${res.status}`);
+        continue; // saturado o no disponible -> siguiente modelo
+      }
+      const data = await res.json();
+      const text = (data?.candidates?.[0]?.content?.parts ?? [])
+        .map((p: { text?: string }) => p.text ?? "")
+        .join("")
+        .trim();
+      if (text) return text;
+      errors.push(`${model}:empty`);
+    } catch (err) {
+      errors.push(`${model}:${err instanceof Error ? err.name : "error"}`);
+    }
+  }
+  throw new Error(`gemini_all_failed ${errors.join(" ")}`);
 }
 
 async function loadCard(slug: string): Promise<Card | null> {
