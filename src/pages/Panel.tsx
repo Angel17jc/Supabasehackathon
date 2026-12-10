@@ -98,8 +98,8 @@ function CardTile({ card, isOwner, onDeleted }: { card: Card; isOwner: boolean; 
             <Link to={`/editar/${card.id}`} className="btn small">
               ✏️ Editar
             </Link>
-            <button className={`btn small ${sharing ? 'primary' : ''}`} onClick={() => setSharing((s) => !s)}>
-              👨‍👩‍👧 Compartir con familiar
+            <button className="btn small" onClick={() => setSharing((s) => !s)}>
+              {sharing ? '✖ Cerrar invitación' : '👨‍👩‍👧 Compartir con familiar'}
             </button>
             <button className="btn small danger" onClick={remove}>
               Eliminar
