@@ -1,32 +1,40 @@
-# React + TypeScript + Vite
+# 🚑 QR Vital
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+**Un QR de emergencia que avisa a tu familia en cuanto alguien lo escanea.**
+*An emergency QR code that alerts your family the moment someone scans it.*
 
-Currently, two official plugins are available:
+Creas la ficha médica de alguien que quieres (alergias, medicación, enfermedades, contactos). Si tiene una emergencia y alguien escanea su QR:
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. **Quien ayuda** ve la información clave al instante, puede llamar a emergencias o a los contactos con un toque, y recibe **guía de primeros auxilios con IA (Gemini)** que conoce la ficha médica.
+2. **La familia** recibe una **alerta en vivo** con la hora, la **ubicación** en un mapa y la **conversación en tiempo real** entre el testigo y la IA.
+3. Si quien escanea habla otro idioma, la ficha se **traduce automáticamente**.
 
-## React Compiler
+Sin registro: se usa inicio de sesión anónimo.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Cómo usa Supabase
 
-## Expanding the Oxlint configuration
+| Función | Para qué |
+|---|---|
+| **Auth** (anónimo) | Crear fichas sin registro. Cada usuario solo ve sus fichas. |
+| **Database** + RLS | `cards`, `scans` y `messages` con políticas por dueño. Quien escanea solo accede a una ficha por su slug mediante RPCs `security definer` (`get_public_card`, `register_scan`, `set_scan_location`). |
+| **Realtime** | El panel familiar escucha `INSERT`/`UPDATE` en `scans` y `messages` (respetando RLS): la alerta, la ubicación y el chat aparecen al instante. |
+| **Storage** | Bucket `photos` para la foto de la persona (para que la reconozcan). |
+| **Edge Functions** | `emergency-assist`: llama a Gemini con la ficha médica como contexto (chat de primeros auxilios y traducción). La API key de Gemini vive solo como secret del servidor. |
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+## Stack
+Vite + React + TypeScript · supabase-js · qrcode · Gemini API · Vercel
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
+## Puesta en marcha
+1. Crea un proyecto en Supabase y ejecuta [`supabase/migrations/20261210120000_qr_vital.sql`](supabase/migrations/20261210120000_qr_vital.sql) en el SQL Editor.
+2. Ve a Authentication → Sign In / Providers y activa **Anonymous sign-ins**.
+3. Ve a Edge Functions → Secrets y añade `GEMINI_API_KEY`.
+4. Despliega la función:
+   ```bash
+   npx supabase functions deploy emergency-assist --no-verify-jwt --project-ref <ref>
+   ```
+5. Copia `.env.example` a `.env` y rellena `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`.
+6. Ejecuta `npm install` y después `npm run dev`.
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+> ⚕️ La IA no sustituye a los servicios de emergencia. Siempre indica primero llamar al número local de emergencias.
+
+Hecho en el Supabase Builder Day.
