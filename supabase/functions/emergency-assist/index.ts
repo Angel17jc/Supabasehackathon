@@ -92,11 +92,14 @@ REGLAS:
 8. Si ayuda, sugiere llamar a un contacto de emergencia de la ficha.`;
 }
 
-async function gemini(turns: Turn[], opts: { system?: string; json?: boolean } = {}) {
+async function gemini(
+  turns: Turn[],
+  opts: { system?: string; json?: boolean; contents?: unknown[]; timeoutMs?: number } = {},
+) {
   if (!GEMINI_API_KEY) throw new Error("missing_gemini_key");
   const body = JSON.stringify({
     ...(opts.system ? { systemInstruction: { parts: [{ text: opts.system }] } } : {}),
-    contents: turns.map((t) => ({
+    contents: opts.contents ?? turns.map((t) => ({
       role: t.role === "assistant" ? "model" : "user",
       parts: [{ text: t.content }],
     })),
@@ -116,7 +119,7 @@ async function gemini(turns: Turn[], opts: { system?: string; json?: boolean } =
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY },
           body,
-          signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
+          signal: AbortSignal.timeout(opts.timeoutMs ?? ATTEMPT_TIMEOUT_MS),
         },
       );
       if (!res.ok) {
@@ -218,12 +221,60 @@ async function handleTranslate(body: Record<string, unknown>, card: Card) {
   return json(JSON.parse(out));
 }
 
+const BLOOD_TYPES = ["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-"];
+const EXTRACT_PROMPT = `Lee este documento (informe médico, receta, caja de medicamento o tarjeta sanitaria) y extrae SOLO la información útil para una ficha de emergencia.
+Devuelve JSON con exactamente estas claves:
+{"full_name": "", "birth_year": null, "blood_type": "", "allergies": "", "conditions": "", "medications": "", "notes": ""}
+- full_name: nombre del paciente si aparece.
+- birth_year: año de nacimiento (número) si aparece o se deduce de la fecha de nacimiento; si no, null.
+- blood_type: uno de ${BLOOD_TYPES.join(", ")} o "".
+- allergies: alergias (medicamentos, alimentos, otras), separadas por comas.
+- conditions: enfermedades o diagnósticos relevantes, en lenguaje sencillo, separados por comas.
+- medications: medicación habitual con dosis si aparece, separada por comas.
+- notes: otra información vital para sanitarios (marcapasos, prótesis, embarazo, dispositivos…), breve.
+Escribe en español y con frases cortas. NO inventes nada: si un dato no aparece, deja "" o null.`;
+
+// Lee un informe médico (foto o PDF) con Gemini Vision y devuelve los campos de la ficha.
+// No se guarda el documento: solo se procesa y se devuelve el texto extraído.
+async function handleExtract(req: Request, body: Record<string, unknown>) {
+  const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const { data: userData } = await admin.auth.getUser(jwt);
+  if (!userData?.user) return json({ error: "not_authenticated" }, 401);
+
+  const data = typeof body.data === "string" ? body.data : "";
+  const mime = typeof body.mime === "string" ? body.mime : "";
+  if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(mime)) return json({ error: "unsupported_type" }, 400);
+  if (!data || data.length > 6_000_000) return json({ error: "too_large" }, 413);
+
+  const out = await gemini([], {
+    json: true,
+    timeoutMs: 30000,
+    system: "Eres un asistente que extrae datos médicos de documentos para una ficha de emergencia. Eres preciso y nunca inventas.",
+    contents: [{ role: "user", parts: [{ inlineData: { mimeType: mime, data } }, { text: EXTRACT_PROMPT }] }],
+  });
+  const raw = JSON.parse(out) as Record<string, unknown>;
+  const text = (k: string) => (typeof raw[k] === "string" ? (raw[k] as string).trim().slice(0, 500) : "");
+  const year = Number(raw.birth_year);
+  const blood = text("blood_type").toUpperCase().replace(/\s/g, "");
+  return json({
+    full_name: text("full_name"),
+    birth_year: Number.isInteger(year) && year > 1900 && year <= new Date().getFullYear() ? year : null,
+    blood_type: BLOOD_TYPES.includes(blood) ? blood : "",
+    allergies: text("allergies"),
+    conditions: text("conditions"),
+    medications: text("medications"),
+    notes: text("notes"),
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
 
   try {
     const body = (await req.json()) as Record<string, unknown>;
+    if (body.action === "extract") return await handleExtract(req, body);
+
     const card = await loadCard(String(body.slug ?? ""));
     if (!card) return json({ error: "card_not_found" }, 404);
 
