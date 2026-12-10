@@ -3,7 +3,7 @@ import { Logo } from '../components/Logo'
 import { Link, navigate } from '../lib/router'
 import { ensureSession, errorMessage, photoUrl, supabase } from '../lib/supabase'
 import type { Card, Contact } from '../lib/types'
-import { blobToBase64, resizeImage } from '../lib/utils'
+import { COUNTRY_CODES, blobToBase64, detectCallingCode, resizeImage, toInternational } from '../lib/utils'
 
 const BLOOD = ['', 'O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-']
 const MAX_CONTACTS = 5
@@ -72,6 +72,7 @@ export default function CardForm({ editId }: { editId?: string }) {
   const [error, setError] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
   const [readMsg, setReadMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [cc, setCc] = useState(() => detectCallingCode() || '593')
   const reportInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -160,7 +161,10 @@ export default function CardForm({ editId }: { editId?: string }) {
         medications: clean(form.medications),
         conditions: clean(form.conditions),
         notes: clean(form.notes),
-        contacts: form.contacts.filter((c) => c.name.trim() || c.phone.trim()),
+        // formato internacional (+593…) para que funcionen las llamadas y WhatsApp desde cualquier móvil
+        contacts: form.contacts
+          .filter((c) => c.name.trim() || c.phone.trim())
+          .map((c) => ({ ...c, name: c.name.trim(), relation: c.relation.trim(), phone: toInternational(c.phone, cc) })),
       }
       if (photo) {
         const blob = await resizeImage(photo)
@@ -298,7 +302,19 @@ export default function CardForm({ editId }: { editId?: string }) {
 
         <fieldset>
           <legend>📞 Contactos de emergencia</legend>
-          <p className="muted small">Quien te encuentre podrá llamarlos con un toque y la IA se los recordará.</p>
+          <p className="muted small">
+            Quien te encuentre podrá llamarlos o avisarles por WhatsApp con un toque, y la IA se los recordará.
+          </p>
+          <label className="cc-label">
+            País de los teléfonos
+            <select value={cc} onChange={(e) => setCc(e.target.value)}>
+              {COUNTRY_CODES.map(([code, label]) => (
+                <option key={code} value={code}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
           {form.contacts.map((c, i) => (
             <div className="contact-row" key={i}>
               <input value={c.name} onChange={(e) => setContact(i, 'name', e.target.value)} placeholder="Nombre" />

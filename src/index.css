@@ -230,6 +230,16 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #fda4af; border-c
   .contact-row { grid-template-columns: 1fr 1fr; }
 }
 
+/* WhatsApp: avisar a los contactos */
+.wa-box { border: 2px solid #25d366; background: #f0fdf4; border-radius: 16px; padding: 12px 14px; display: grid; gap: 8px; }
+.wa-box h2 { font-size: 1rem; margin: 0; color: #166534; }
+.wa-box p { margin: 0; }
+.wa-buttons { display: grid; gap: 8px; }
+.btn.wa { background: #25d366; border-color: #25d366; color: #fff; font-size: 1.02rem; padding: 13px 16px; border-radius: 14px; white-space: normal; }
+.btn.wa:hover { background: #1da851; }
+.btn.wa small { font-weight: 500; opacity: .9; }
+.cc-label { max-width: 360px; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

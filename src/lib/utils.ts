@@ -150,3 +150,52 @@ export async function downloadWallpaper(card: Card) {
   a.download = `qr-vital-${card.full_name.replace(/\s+/g, '-').toLowerCase()}.png`
   a.click()
 }
+
+// ---------- WhatsApp: teléfonos en formato internacional ----------
+const CALLING_BY_TZ: Record<string, string> = {
+  'America/Guayaquil': '593', 'Pacific/Galapagos': '593', 'America/Bogota': '57', 'America/Lima': '51',
+  'America/Mexico_City': '52', 'America/Monterrey': '52', 'America/Cancun': '52', 'America/Tijuana': '52',
+  'America/Argentina/Buenos_Aires': '54', 'America/Santiago': '56', 'America/Caracas': '58', 'America/La_Paz': '591',
+  'America/Asuncion': '595', 'America/Montevideo': '598', 'America/Costa_Rica': '506', 'America/Panama': '507',
+  'America/Guatemala': '502', 'America/El_Salvador': '503', 'America/Tegucigalpa': '504', 'America/Managua': '505',
+  'America/Santo_Domingo': '1', 'America/Havana': '53', 'America/Sao_Paulo': '55', 'Europe/Madrid': '34',
+  'Atlantic/Canary': '34', 'America/New_York': '1', 'America/Chicago': '1', 'America/Denver': '1', 'America/Los_Angeles': '1',
+}
+const CALLING_BY_REGION: Record<string, string> = {
+  EC: '593', CO: '57', PE: '51', MX: '52', AR: '54', CL: '56', VE: '58', BO: '591', PY: '595', UY: '598', CR: '506',
+  PA: '507', GT: '502', SV: '503', HN: '504', NI: '505', DO: '1', CU: '53', BR: '55', ES: '34', US: '1', CA: '1',
+}
+
+export const COUNTRY_CODES = [
+  ['593', '🇪🇨 Ecuador +593'], ['57', '🇨🇴 Colombia +57'], ['51', '🇵🇪 Perú +51'], ['52', '🇲🇽 México +52'],
+  ['54', '🇦🇷 Argentina +54'], ['56', '🇨🇱 Chile +56'], ['58', '🇻🇪 Venezuela +58'], ['591', '🇧🇴 Bolivia +591'],
+  ['595', '🇵🇾 Paraguay +595'], ['598', '🇺🇾 Uruguay +598'], ['506', '🇨🇷 Costa Rica +506'], ['507', '🇵🇦 Panamá +507'],
+  ['502', '🇬🇹 Guatemala +502'], ['503', '🇸🇻 El Salvador +503'], ['504', '🇭🇳 Honduras +504'], ['505', '🇳🇮 Nicaragua +505'],
+  ['53', '🇨🇺 Cuba +53'], ['55', '🇧🇷 Brasil +55'], ['34', '🇪🇸 España +34'], ['1', '🇺🇸 EE. UU. / Canadá / R. Dominicana +1'],
+] as const
+
+/** Código de país probable según la zona horaria (o el idioma) del navegador. */
+export function detectCallingCode() {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? ''
+  if (CALLING_BY_TZ[tz]) return CALLING_BY_TZ[tz]
+  const region = (navigator.language.split('-')[1] ?? '').toUpperCase()
+  return CALLING_BY_REGION[region] ?? ''
+}
+
+/** 0979419446 + 593 -> +593979419446. Si ya es internacional (+ o 00) lo respeta. */
+export function toInternational(phone: string, cc: string) {
+  const raw = phone.trim()
+  if (!raw) return ''
+  const digits = raw.replace(/\D/g, '')
+  if (!digits) return raw
+  if (raw.startsWith('+')) return `+${digits}`
+  if (digits.startsWith('00')) return `+${digits.slice(2)}`
+  if (!cc) return raw
+  if (digits.startsWith(cc) && digits.length > 10) return `+${digits}`
+  return `+${cc}${digits.replace(/^0+/, '')}`
+}
+
+export function whatsappUrl(phone: string, text: string, cc = detectCallingCode()) {
+  const number = toInternational(phone, cc).replace(/\D/g, '')
+  return `https://wa.me/${number}?text=${encodeURIComponent(text)}`
+}

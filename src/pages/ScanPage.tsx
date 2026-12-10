@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { LogoMark, RichText } from '../components/Logo'
 import { photoUrl, supabase } from '../lib/supabase'
 import type { Contact, PublicCard } from '../lib/types'
-import { age, emergencyNumber } from '../lib/utils'
+import { age, emergencyNumber, whatsappUrl } from '../lib/utils'
 
 const ES = {
   header: 'INFORMACIÓN MÉDICA DE EMERGENCIA',
@@ -21,6 +21,9 @@ const ES = {
   notes: 'Notas',
   contacts: 'Contactos de emergencia',
   callContact: 'Llamar',
+  waTitle: 'Avisa a su familia por WhatsApp',
+  waTo: 'WhatsApp a',
+  waHint: 'Se abre WhatsApp con un mensaje listo, con su ubicación. Solo tienes que pulsar enviar.',
   aiTitle: 'Asistente de primeros auxilios',
   aiSub: 'Dime qué está pasando y te guío paso a paso. Su familia ve esta conversación en vivo.',
   chips: 'Está inconsciente|No respira bien|Reacción alérgica|Tiene convulsiones|Sangra mucho|Está confundido/a',
@@ -42,6 +45,7 @@ export default function ScanPage({ slug }: { slug: string }) {
   const [status, setStatus] = useState<'loading' | 'ok' | 'notfound'>('loading')
   const [scanId, setScanId] = useState<string | null>(null)
   const [geo, setGeo] = useState<'pending' | 'shared' | 'denied'>('pending')
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null)
   const [turns, setTurns] = useState<Turn[]>([])
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
@@ -59,6 +63,7 @@ export default function ScanPage({ slug }: { slug: string }) {
     setGeo('pending')
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
+        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude })
         await supabase.rpc('set_scan_location', {
           p_scan_id: id,
           p_lat: pos.coords.latitude,
@@ -150,6 +155,14 @@ export default function ScanPage({ slug }: { slug: string }) {
   const photo = photoUrl(card.photo_path)
   const years = age(card.birth_year)
   const contacts = (card.contacts ?? []) as Contact[]
+  const waText = (name: string) =>
+    [
+      `🚨 QR Vital: ${name ? `Hola ${name}. ` : ''}Estoy con ${card.full_name} y puede necesitar ayuda. He escaneado su QR de emergencia.`,
+      coords
+        ? `📍 Ubicación: https://maps.google.com/?q=${coords.lat},${coords.lng}`
+        : '📍 Ubicación: aún no la tengo, te escribo enseguida.',
+      `🩺 Su ficha médica: ${window.location.href}`,
+    ].join('\n')
 
   return (
     <div className="scan">
@@ -172,6 +185,23 @@ export default function ScanPage({ slug }: { slug: string }) {
         <a className="btn call" href={`tel:${number}`}>
           📞 {L.call} · {number}
         </a>
+
+        {contacts.some((c) => c.phone) && (
+          <section className="wa-box">
+            <h2>📲 {L.waTitle}</h2>
+            <div className="wa-buttons">
+              {contacts
+                .filter((c) => c.phone)
+                .map((c, i) => (
+                  <a key={i} className="btn wa" href={whatsappUrl(c.phone, waText(c.name))} target="_blank" rel="noreferrer">
+                    {L.waTo} {c.name || c.phone}
+                    {c.relation && <small> · {c.relation}</small>}
+                  </a>
+                ))}
+            </div>
+            <p className="muted small">{L.waHint}</p>
+          </section>
+        )}
 
         {tr && (
           <button className="link-btn" onClick={() => setShowOriginal((v) => !v)}>
