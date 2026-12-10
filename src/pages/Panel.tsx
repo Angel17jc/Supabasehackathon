@@ -184,7 +184,7 @@ export default function Panel() {
                   <iframe
                     className="map"
                     title="Ubicación del escaneo"
-                    src={`https://www.openstreetmap.org/export/embed.html?bbox=${active.lng - 0.004}%2C${active.lat - 0.003}%2C${active.lng + 0.004}%2C${active.lat + 0.003}&layer=mapnik&marker=${active.lat}%2C${active.lng}`}
+                    src={`https://maps.google.com/maps?q=${active.lat},${active.lng}&z=16&output=embed`}
                   />
                   <a className="btn small" href={`https://www.google.com/maps?q=${active.lat},${active.lng}`} target="_blank" rel="noreferrer">
                     📍 Abrir en Google Maps {active.accuracy ? `(±${Math.round(active.accuracy)} m)` : ''}

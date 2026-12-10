@@ -114,6 +114,7 @@ export default function ScanPage({ slug }: { slug: string }) {
   }, [slug])
 
   useEffect(() => {
+    if (turns.length === 0) return
     chatEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [turns, sending])
 
