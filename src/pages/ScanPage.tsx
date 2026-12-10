@@ -11,6 +11,7 @@ const ES = {
   geoShared: 'Ubicación compartida con su familia',
   geoPending: 'Permite la ubicación para que su familia sepa dónde está',
   geoDenied: 'Ubicación no compartida',
+  retry: 'Compartir ubicación',
   call: 'Llamar a emergencias',
   blood: 'Sangre',
   years: 'años',
@@ -53,27 +54,27 @@ export default function ScanPage({ slug }: { slug: string }) {
   const L: Labels = tr && !showOriginal ? { ...ES, ...tr.labels } : ES
   const text: CardText | null = card ? (tr && !showOriginal ? { ...card, ...tr.card } : card) : null
 
+  function shareLocation(id: string) {
+    if (!('geolocation' in navigator)) return setGeo('denied')
+    setGeo('pending')
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        await supabase.rpc('set_scan_location', {
+          p_scan_id: id,
+          p_lat: pos.coords.latitude,
+          p_lng: pos.coords.longitude,
+          p_accuracy: pos.coords.accuracy,
+        })
+        setGeo('shared')
+      },
+      () => setGeo('denied'),
+      { enableHighAccuracy: true, timeout: 20000 },
+    )
+  }
+
   useEffect(() => {
     if (started.current) return
     started.current = true
-
-    function shareLocation(id: string) {
-      if (!('geolocation' in navigator)) return setGeo('denied')
-      navigator.geolocation.getCurrentPosition(
-        async (pos) => {
-          await supabase.rpc('set_scan_location', {
-            p_scan_id: id,
-            p_lat: pos.coords.latitude,
-            p_lng: pos.coords.longitude,
-            p_accuracy: pos.coords.accuracy,
-          })
-          setGeo('shared')
-        },
-        () => setGeo('denied'),
-        { enableHighAccuracy: true, timeout: 20000 },
-      )
-    }
-
     ;(async () => {
       const { data } = await supabase.rpc('get_public_card', { p_slug: slug })
       const row = (data as PublicCard[] | null)?.[0]
@@ -161,6 +162,11 @@ export default function ScanPage({ slug }: { slug: string }) {
         <div className={`status ${scanId ? 'ok' : ''}`}>{scanId ? `✅ ${L.notified}` : `⏳ ${L.notifying}`}</div>
         <div className={`status small ${geo}`}>
           📍 {geo === 'shared' ? L.geoShared : geo === 'denied' ? L.geoDenied : L.geoPending}
+          {geo === 'denied' && scanId && (
+            <button className="link-btn inline" onClick={() => shareLocation(scanId)}>
+              {L.retry}
+            </button>
+          )}
         </div>
 
         <a className="btn call" href={`tel:${number}`}>

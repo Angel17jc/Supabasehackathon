@@ -5,6 +5,19 @@ export function cardUrl(slug: string) {
   return `${window.location.origin}/e/${slug}`
 }
 
+export function joinUrl(token: string) {
+  return `${window.location.origin}/unirse/${token}`
+}
+
+export function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '')
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(blob)
+  })
+}
+
 export function qrDataUrl(text: string, width = 512) {
   return QRCode.toDataURL(text, { width, margin: 1, color: { dark: '#111827', light: '#ffffff' } })
 }

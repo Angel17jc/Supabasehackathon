@@ -4,11 +4,48 @@ import { Logo, RichText } from '../components/Logo'
 import { Link } from '../lib/router'
 import { errorMessage, photoUrl, supabase } from '../lib/supabase'
 import type { Card, Message, Scan } from '../lib/types'
-import { cardUrl, downloadWallpaper, qrDataUrl, siren, timeAgo } from '../lib/utils'
+import { cardUrl, downloadWallpaper, joinUrl, qrDataUrl, siren, timeAgo } from '../lib/utils'
 
-function CardTile({ card, onDeleted }: { card: Card; onDeleted: (id: string) => void }) {
+/** Invitar a un familiar: QR + link para que su móvil también reciba las alertas. */
+function SharePanel({ card }: { card: Card }) {
   const [qr, setQr] = useState('')
   const [copied, setCopied] = useState(false)
+  const url = joinUrl(card.family_token)
+  const text = `🚑 Únete a mi panel de QR Vital para recibir una alerta en vivo si alguien escanea la ficha de emergencia de ${card.full_name}: ${url}`
+
+  useEffect(() => {
+    qrDataUrl(url, 360).then(setQr)
+  }, [url])
+
+  async function copy() {
+    await navigator.clipboard.writeText(url)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
+
+  return (
+    <div className="share-box">
+      <strong>👨‍👩‍👧 Invita a un familiar</strong>
+      <p className="muted small">
+        Que escanee este QR o abra el link en su móvil: también recibirá la alerta, la ubicación y el chat en vivo.
+      </p>
+      {qr && <img className="qr small-qr" src={qr} alt="QR para unirse al panel familiar" />}
+      <div className="tile-actions">
+        <a className="btn small primary" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
+          Enviar por WhatsApp
+        </a>
+        <button className="btn small" onClick={copy}>
+          {copied ? '✅ Copiado' : '🔗 Copiar link'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function CardTile({ card, isOwner, onDeleted }: { card: Card; isOwner: boolean; onDeleted: (id: string) => void }) {
+  const [qr, setQr] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const url = cardUrl(card.slug)
   const photo = photoUrl(card.photo_path)
 
@@ -39,6 +76,7 @@ function CardTile({ card, onDeleted }: { card: Card; onDeleted: (id: string) => 
             {[card.blood_type && `🩸 ${card.blood_type}`, card.allergies && `⚠️ ${card.allergies}`].filter(Boolean).join(' · ') ||
               'Ficha creada'}
           </small>
+          {!isOwner && <span className="badge">👨‍👩‍👧 Compartida contigo</span>}
         </div>
       </div>
       {qr && <img className="qr" src={qr} alt={`QR de emergencia de ${card.full_name}`} />}
@@ -55,10 +93,21 @@ function CardTile({ card, onDeleted }: { card: Card; onDeleted: (id: string) => 
         <button className="btn small" onClick={copy}>
           {copied ? '✅ Copiado' : '🔗 Link'}
         </button>
-        <button className="btn small danger" onClick={remove}>
-          Eliminar
-        </button>
+        {isOwner && (
+          <>
+            <Link to={`/editar/${card.id}`} className="btn small">
+              ✏️ Editar
+            </Link>
+            <button className={`btn small ${sharing ? 'primary' : ''}`} onClick={() => setSharing((s) => !s)}>
+              👨‍👩‍👧 Compartir con familiar
+            </button>
+            <button className="btn small danger" onClick={remove}>
+              Eliminar
+            </button>
+          </>
+        )}
       </div>
+      {isOwner && sharing && <SharePanel card={card} />}
     </div>
   )
 }
@@ -70,6 +119,7 @@ export default function Panel() {
   const [selected, setSelected] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [live, setLive] = useState(false)
+  const [userId, setUserId] = useState<string | null>(null)
   const [notifPerm, setNotifPerm] = useState(typeof Notification !== 'undefined' ? Notification.permission : 'denied')
   const [, tick] = useState(0)
   const cardsRef = useRef<Card[]>([])
@@ -102,6 +152,7 @@ export default function Panel() {
         setLoading(false)
         return
       }
+      setUserId(data.session.user.id)
       const [c, s, m] = await Promise.all([
         supabase.from('cards').select('*').order('created_at', { ascending: false }),
         supabase.from('scans').select('*').order('created_at', { ascending: false }).limit(50),
@@ -191,7 +242,11 @@ export default function Panel() {
                   </a>
                 </div>
               ) : (
-                <div className="map-empty">📍 Esperando la ubicación de quien escaneó…</div>
+                <div className="map-empty">
+                  {Date.now() - new Date(active.created_at).getTime() > 60000
+                    ? '📍 Quien escaneó no compartió su ubicación'
+                    : '📍 Esperando la ubicación de quien escaneó…'}
+                </div>
               )}
 
               <h3>💬 Conversación en vivo con quien la escaneó</h3>
@@ -244,7 +299,7 @@ export default function Panel() {
             </div>
           )}
           {cards.map((c) => (
-            <CardTile key={c.id} card={c} onDeleted={(id) => setCards((prev) => prev.filter((x) => x.id !== id))} />
+            <CardTile key={c.id} card={c} isOwner={c.owner_id === userId} onDeleted={(id) => setCards((prev) => prev.filter((x) => x.id !== id))} />
           ))}
         </aside>
       </main>

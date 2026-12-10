@@ -2,6 +2,8 @@ export type Contact = { name: string; relation: string; phone: string }
 
 export type Card = {
   id: string
+  owner_id: string
+  family_token: string
   slug: string
   full_name: string
   birth_year: number | null
@@ -15,7 +17,7 @@ export type Card = {
   created_at: string
 }
 
-export type PublicCard = Omit<Card, 'id' | 'slug' | 'created_at'>
+export type PublicCard = Omit<Card, 'id' | 'owner_id' | 'family_token' | 'slug' | 'created_at'>
 
 export type Scan = {
   id: string
